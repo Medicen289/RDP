@@ -5,8 +5,11 @@ on:
 
 jobs:
   secure-rdp:
-    runs-on: windows-latest
-    timeout-minutes: 3600
+    # 'windows-2022' use karne se 'windows-latest' ki lambi queue se bacha ja sakta hai
+    runs-on: windows-2022
+    
+    # GitHub hosted runners ki maximum hard limit 6 hours (360 minutes) hai
+    timeout-minutes: 360
 
     steps:
       - name: Configure Core RDP Settings
@@ -45,7 +48,7 @@ jobs:
           Add-LocalGroupMember -Group "Administrators" -Member "RDP"
           Add-LocalGroupMember -Group "Remote Desktop Users" -Member "RDP"
           
-          # Environment variables mein save karna (taake baad mein use ho saken)
+          # Environment variables mein save karna
           echo "RDP_USER=RDP" >> $env:GITHUB_ENV
           echo "RDP_PASSWORD=$password" >> $env:GITHUB_ENV
           
@@ -65,10 +68,10 @@ jobs:
 
       - name: Establish Tailscale Connection
         run: |
-          # Bring up Tailscale with the provided auth key and set a unique hostname
-          & "$env:ProgramFiles\Tailscale\tailscale.exe" up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }} --hostname=gh-runner-$env:GITHUB_RUN_ID
+          # Tailscale ko auth key ke sath connect karna aur unique hostname dena
+          & "$env:ProgramFiles\Tailscale\tailscale.exe" up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }} --hostname=gh-rdp-$env:GITHUB_RUN_ID
           
-          # Wait for Tailscale to assign an IP
+          # Tailscale se IP assign hone ka intezar karna
           $tsIP = $null
           $retries = 0
           while (-not $tsIP -and $retries -lt 10) {
@@ -87,7 +90,7 @@ jobs:
         run: |
           Write-Host "Tailscale IP: $env:TAILSCALE_IP"
           
-          # Test connectivity using Test-NetConnection against the Tailscale IP on port 3389
+          # Port 3389 par connectivity test karna
           $testResult = Test-NetConnection -ComputerName $env:TAILSCALE_IP -Port 3389
           if (-not $testResult.TcpTestSucceeded) {
               Write-Error "TCP connection to RDP port 3389 failed"
@@ -99,14 +102,14 @@ jobs:
         run: |
           Write-Host "`n========================================"
           Write-Host "=== RDP ACCESS DETAILS ==="
-          Write-Host "Address (Tailscale IP): $env:TAILSCALE_IP"
-          Write-Host "Username: RDP"
-          Write-Host "Password: (Jo aap ne GitHub Secret mein set kiya hai)"
-          Write-Host "Note: GitHub security ki wajah se logs mein password '***' show hoga."
+          Write-Host "Address (Tailscale IP) : $env:TAILSCALE_IP"
+          Write-Host "Username               : RDP"
+          Write-Host "Password               : (Jo aap ne GitHub Secret mein set kiya hai)"
+          Write-Host "NOTE                   : Yeh workflow 6 ghantay baad khud band ho jayega (GitHub Policy)."
           Write-Host "========================================`n"
           
-          # Keep runner active indefinitely (or until manually cancelled)
+          # Runner ko active rakhne ke liye infinite loop (jab tak manually cancel na ho ya 6 hours na ho jayen)
           while ($true) {
-              Write-Host "[$(Get-Date)] RDP Active - Workflow cancel karne ke liye upar 'Cancel workflow' button dabayen."
+              Write-Host "[$(Get-Date)] RDP Active... (Cancel karne ke liye upar 'Cancel workflow' dabayen)"
               Start-Sleep -Seconds 300
           }
